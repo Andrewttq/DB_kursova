@@ -1,0 +1,58 @@
+# Завдання 15': реплікація. Додає до кожного шарда ще 2 копії (secondary).
+# Разом кожен шард — replica set з 3 вузлів: 1 primary (приймає запис) + 2 secondary (копії).
+# Якщо primary падає, два інші за ~10 с обирають нового primary, і система працює далі.
+#
+# Запуск (поверх основного файлу):
+#     docker compose -f docker-compose.yml -f docker-compose.replicas.yml up -d
+#     docker compose -f docker-compose.yml -f docker-compose.replicas.yml up mongo-replicas
+# Перевірити на сайті: блок «Стан системи» — у кожного шарда 3 вузли.
+#
+# Пам'ять: +6 процесів mongod по ~200 МБ. На слабкому ноутбуці можна не вмикати,
+# основна система працює і без цього файлу.
+services:
+  mongo-shard1b:
+    image: mongo:8.0
+    restart: unless-stopped
+    command: mongod --shardsvr --replSet shard1RS --port 27017 --bind_ip_all --wiredTigerCacheSizeGB 0.25
+    volumes: ["shard1b-data:/data/db"]
+  mongo-shard1c:
+    image: mongo:8.0
+    restart: unless-stopped
+    command: mongod --shardsvr --replSet shard1RS --port 27017 --bind_ip_all --wiredTigerCacheSizeGB 0.25
+    volumes: ["shard1c-data:/data/db"]
+  mongo-shard2b:
+    image: mongo:8.0
+    restart: unless-stopped
+    command: mongod --shardsvr --replSet shard2RS --port 27017 --bind_ip_all --wiredTigerCacheSizeGB 0.25
+    volumes: ["shard2b-data:/data/db"]
+  mongo-shard2c:
+    image: mongo:8.0
+    restart: unless-stopped
+    command: mongod --shardsvr --replSet shard2RS --port 27017 --bind_ip_all --wiredTigerCacheSizeGB 0.25
+    volumes: ["shard2c-data:/data/db"]
+  mongo-shard3b:
+    image: mongo:8.0
+    restart: unless-stopped
+    command: mongod --shardsvr --replSet shard3RS --port 27017 --bind_ip_all --wiredTigerCacheSizeGB 0.25
+    volumes: ["shard3b-data:/data/db"]
+  mongo-shard3c:
+    image: mongo:8.0
+    restart: unless-stopped
+    command: mongod --shardsvr --replSet shard3RS --port 27017 --bind_ip_all --wiredTigerCacheSizeGB 0.25
+    volumes: ["shard3c-data:/data/db"]
+
+  # Одноразово додає нові вузли в replica set кожного шарда (scripts/add-replicas.js).
+  mongo-replicas:
+    image: mongo:8.0
+    depends_on: [mongo-shard1b, mongo-shard1c, mongo-shard2b, mongo-shard2c, mongo-shard3b, mongo-shard3c]
+    volumes: ["./scripts/add-replicas.js:/scripts/add-replicas.js:ro"]
+    command: mongosh --nodb --quiet /scripts/add-replicas.js
+    restart: "no"
+
+volumes:
+  shard1b-data:
+  shard1c-data:
+  shard2b-data:
+  shard2c-data:
+  shard3b-data:
+  shard3c-data:
