@@ -13,7 +13,7 @@
 </table>
 {% else %}
 <p class="muted">Кластер не шардований (або explain недоступний): увесь запит виконав один сервер за {{ report.total_ms }} мс.
-Запустіть docker-compose.sharded.yml і підключіться до mongos, щоб побачити розподіл по шардах.</p>
+Перевірте, що застосунок підключено до mongos (MONGO_URL=mongodb://mongos:27017 у Docker).</p>
 {% endif %}
 {% if report.shards %}
 <table style="margin-top:.6rem">

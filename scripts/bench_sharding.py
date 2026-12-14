@@ -10,11 +10,9 @@
 по --batch документів, як це робить writer-service, з --workers паралельними записувачами.
 Кожен прогін повторюється --repeat разів, у таблицю йде медіана.
 
-Запуск (кластер з docker-compose.sharded.yml має бути піднятий):
+Запуск (кластер з docker-compose.yml має бути піднятий, mongos на localhost:27017):
     uv run --package writer-service python scripts/bench_sharding.py
     uv run --package writer-service python scripts/bench_sharding.py --docs 50000 --workers 1 4 8
-Додатково можна порівняти з окремим сервером MongoDB без шардингу (docker-compose.yml):
-    ... --standalone-url mongodb://localhost:27017
 
 Результат: таблиця в консолі та файл docs/bench_sharding.md (для звіту).
 """
@@ -38,7 +36,7 @@ REPORT_PATH = Path("docs/bench_sharding.md")
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("--mongos-url", default="mongodb://localhost:27018")
+    p.add_argument("--mongos-url", default="mongodb://localhost:27017")
     p.add_argument("--standalone-url", default=None, help="окремий mongod без шардів (необов.)")
     p.add_argument("--docs", type=int, default=20_000, help="скільки документів писати")
     p.add_argument("--batch", type=int, default=500, help="розмір пачки bulk_write")

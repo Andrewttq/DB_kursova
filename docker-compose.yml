@@ -1,12 +1,14 @@
-# Інфраструктура проєкту. Запуск баз даних і брокера:
-#     docker compose up -d
-# Запуск ще й усіх сервісів у контейнерах (профіль app):
-#     docker compose --profile app up -d --build
-# Без профілю app сервіси запускаються локально через uv (див. README).
-# Шардований кластер MongoDB описано окремо: docker-compose.sharded.yml.
+# Уся система одним файлом. Запуск — start.bat (або вручну):
+#     docker compose up -d --wait                  бази, брокер, кластер MongoDB
+#     docker compose --profile app up -d --build   ще й наші сервіси в контейнерах
+# MongoDB тут одразу шардована: 3 шарди + config server + маршрутизатор mongos.
+# Застосунок підключається лише до mongos (localhost:27017), ніби це звичайна Mongo.
+# Реплікація (по 3 копії кожного шарда) — окремим файлом, див. docker-compose.replicas.yml.
+# restart: unless-stopped у баз і сервісів: якщо Docker перезапуститься (аварія, перезавантаження),
+# усе підніметься саме. Вимкнений вручну (docker compose stop/kill, shard_off.bat) — ні.
 
 x-app-env: &app-env
-  MONGO_URL: mongodb://mongo:27017
+  MONGO_URL: mongodb://mongos:27017
   ES_URL: http://elasticsearch:9200
   NEO4J_URL: bolt://neo4j:7687
   NEO4J_PASSWORD: change-me
@@ -16,21 +18,51 @@ x-app-env: &app-env
 
 services:
   # ---------------------------------------------------------------- бази даних
-  mongo:
-    image: mongo:7
-    healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-    ports:
-      - "27017:27017"
-    volumes:
-      - mongo-data:/data/db
+  # Кластер MongoDB (завдання 13). Кожен вузол — окремий контейнер.
+  # wiredTigerCacheSizeGB 0.25 — щоб 4 процеси mongod не з'їли всю пам'ять ноутбука.
+  mongo-cfg: # config server: зберігає «карту» — який шматок даних на якому шарді
+    image: mongo:8.0
+    restart: unless-stopped
+    command: mongod --configsvr --replSet cfgRS --port 27017 --bind_ip_all --wiredTigerCacheSizeGB 0.25
+    volumes: ["cfg-data:/data/db"]
+
+  mongo-shard1:
+    image: mongo:8.0
+    restart: unless-stopped
+    command: mongod --shardsvr --replSet shard1RS --port 27017 --bind_ip_all --wiredTigerCacheSizeGB 0.25
+    volumes: ["shard1-data:/data/db"]
+
+  mongo-shard2:
+    image: mongo:8.0
+    restart: unless-stopped
+    command: mongod --shardsvr --replSet shard2RS --port 27017 --bind_ip_all --wiredTigerCacheSizeGB 0.25
+    volumes: ["shard2-data:/data/db"]
+
+  mongo-shard3:
+    image: mongo:8.0
+    restart: unless-stopped
+    command: mongod --shardsvr --replSet shard3RS --port 27017 --bind_ip_all --wiredTigerCacheSizeGB 0.25
+    volumes: ["shard3-data:/data/db"]
+
+  mongos: # маршрутизатор: застосунок говорить лише з ним
+    image: mongo:8.0
+    restart: unless-stopped
+    command: mongos --configdb cfgRS/mongo-cfg:27017 --port 27017 --bind_ip_all
+    ports: ["27017:27017"]
+    depends_on: [mongo-cfg, mongo-shard1, mongo-shard2, mongo-shard3]
+
+  # Одноразове налаштування кластера (scripts/init-cluster.js). Відпрацює і завершиться.
+  # Безпечно запускати повторно: що вже налаштовано, пропускається.
+  mongo-init:
+    image: mongo:8.0
+    depends_on: [mongos]
+    volumes: ["./scripts/init-cluster.js:/scripts/init-cluster.js:ro"]
+    command: mongosh --nodb --quiet /scripts/init-cluster.js
+    restart: "no"
 
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -42,11 +74,15 @@ services:
 
   elasticsearch:
     image: elasticsearch:8.15.0
+    restart: unless-stopped
     environment:
       - discovery.type=single-node
       # без паролів і HTTPS: навчальний проєкт на власному комп'ютері
       - xpack.security.enabled=false
-      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+      # 768 МБ heap. З 512 МБ під одночасним записом ~600/с і пошуком JVM майже весь час
+      # збирала сміття (у журналі «[gc] overhead», пауза до 10 с), пошук тривав секунди.
+      # Більше не даємо: разом з Neo4j і 4 процесами mongod VM Docker має ~4 ГБ.
+      - ES_JAVA_OPTS=-Xms768m -Xmx768m
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
       interval: 10s
@@ -60,8 +96,13 @@ services:
 
   neo4j:
     image: neo4j:5
+    restart: unless-stopped
     environment:
       - NEO4J_AUTH=neo4j/change-me
+      # Без обмежень Neo4j бере пам'ять «за розміром машини» і забирає її в інших баз.
+      - NEO4J_server_memory_heap_initial__size=256m
+      - NEO4J_server_memory_heap_max__size=512m
+      - NEO4J_server_memory_pagecache_size=256m
     healthcheck:
       # cypher-shell — це JVM, під навантаженням стартує довше за 5 с; інакше Neo4j
       # помилково ставав unhealthy і writer-neo4j не запускався
@@ -78,8 +119,16 @@ services:
 
   rabbitmq:
     image: rabbitmq:3-management
+    restart: unless-stopped
+    # Черги (durable) лежать на диску, у томі rabbitmq-data, і переживають перезапуск.
+    # Самі повідомлення теж переживають перезапуск: ingest публікує їх persistent
+    # (RABBIT_PERSISTENT=true у ingest-service нижче).
+    volumes: ["rabbitmq-data:/var/lib/rabbitmq"]
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      # Перевірка від імені користувача rabbitmq (gosu), а не root. Інакше на першому старті
+      # перевірка встигала створити .erlang.cookie від root раніше за сам сервер,
+      # і RabbitMQ падав з «Error when reading .erlang.cookie: eacces».
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -92,8 +141,9 @@ services:
   query-service:
     profiles: ["app"]
     # якщо сервіс упав при старті (RabbitMQ уже «healthy», але ще не приймає
-    # з'єднання), Docker перезапустить його сам
-    restart: on-failure
+    # з'єднання) або перезапустився сам Docker, сервіс підніметься знову.
+    # Зупинений вручну (stop.bat) лишається зупиненим.
+    restart: unless-stopped
     build:
       context: .
       dockerfile: query-service/Dockerfile
@@ -103,25 +153,25 @@ services:
     volumes:
       - ./logs:/app/logs
     depends_on:
-      mongo: { condition: service_healthy }
+      mongo-init: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
       elasticsearch: { condition: service_healthy }
 
   # Три екземпляри writer-service з однаковим кодом, роль задає WRITER_ROLE.
   writer-mongo:
     profiles: ["app"]
-    restart: on-failure
+    restart: unless-stopped
     build: { context: ., dockerfile: writer-service/Dockerfile }
     environment: { <<: *app-env, WRITER_ROLE: mongo }
     volumes: ["./logs:/app/logs"]
     depends_on:
-      mongo: { condition: service_healthy }
+      mongo-init: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
       redis: { condition: service_healthy }
 
   writer-es:
     profiles: ["app"]
-    restart: on-failure
+    restart: unless-stopped
     build: { context: ., dockerfile: writer-service/Dockerfile }
     environment: { <<: *app-env, WRITER_ROLE: es }
     volumes: ["./logs:/app/logs"]
@@ -132,7 +182,7 @@ services:
 
   writer-neo4j:
     profiles: ["app"]
-    restart: on-failure
+    restart: unless-stopped
     build: { context: ., dockerfile: writer-service/Dockerfile }
     environment: { <<: *app-env, WRITER_ROLE: neo4j }
     volumes: ["./logs:/app/logs"]
@@ -143,13 +193,15 @@ services:
 
   ingest-service:
     profiles: ["app"]
-    restart: on-failure
+    restart: unless-stopped
     build: { context: ., dockerfile: ingest-service/Dockerfile }
     environment:
       <<: *app-env
-      # повідомлення лише в пам'яті RabbitMQ: інакше fsync у Docker на Windows
-      # обмежує публікацію ~250/с замість 5000/с (див. ingest-service/settings.py)
-      RABBIT_PERSISTENT: "false"
+      # Повідомлення пишуться на диск RabbitMQ: якщо брокер чи весь Docker впаде, хвіст
+      # черги (writer-mongo найповільніший, у нього він завжди є) не загубиться.
+      # З "false" було швидше, але після падіння Docker у Mongo бракувало ~2 тис. рецептів
+      # порівняно з ES і Neo4j — саме тих, що чекали в черзі в пам'яті.
+      RABBIT_PERSISTENT: "true"
     volumes:
       - ./data:/app/data:ro # RAW_recipes.csv
       - ./logs:/app/logs
@@ -159,6 +211,10 @@ services:
       writer-mongo: { condition: service_started }
 
 volumes:
-  mongo-data:
+  cfg-data:
+  shard1-data:
+  shard2-data:
+  shard3-data:
   es-data:
   neo4j-data:
+  rabbitmq-data:

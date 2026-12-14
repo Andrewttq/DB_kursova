@@ -7,7 +7,6 @@
 
 Запуск:
     uv run python scripts/load_mongo.py --limit 20000
-    uv run python scripts/load_mongo.py --mongo-url mongodb://localhost:27018   (шарди)
 Після цього можна наповнити пошук і граф: scripts/reindex_from_mongo.py --es --neo4j
 """
 

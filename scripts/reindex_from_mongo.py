@@ -8,7 +8,6 @@ MongoDB — джерело істини, ES і Neo4j — похідні схов
 Запуск (бази підняті через docker compose up -d):
     uv run --package writer-service python scripts/reindex_from_mongo.py --es
     uv run --package writer-service python scripts/reindex_from_mongo.py --es --neo4j
-    ... --mongo-url mongodb://localhost:27018      (шардований кластер через mongos)
 """
 
 import argparse
