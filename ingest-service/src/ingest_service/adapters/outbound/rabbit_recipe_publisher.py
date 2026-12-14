@@ -38,8 +38,8 @@ class RabbitRecipePublisher(RecipePublisherPort):
     і серіалізується в JSON (event.model_dump_json()).
     Публікація йде в обмінник типу fanout, а не в чергу: RabbitMQ сам копіює
     кожне повідомлення в усі прив'язані черги (recipes.mongo, recipes.es, recipes.neo4j).
-    Обмінник durable; повідомлення persistent (не губляться при перезапуску RabbitMQ)
-    або, для швидкості 5000/с, лише в пам'яті — див. Settings.rabbit_persistent.
+    Обмінник durable; повідомлення persistent (не губляться при перезапуску чи аварії
+    RabbitMQ) або, за RABBIT_PERSISTENT=false, лише в пам'яті — див. Settings.rabbit_persistent.
     Черги теж оголошуються тут: якщо ingest запустили раніше за writer-service,
     повідомлення чекатимуть у черзі, а не зникнуть (fanout без черг їх викидає).
     Підтвердження публікації (publisher confirms) увімкнені; повідомлення пачки
@@ -57,6 +57,7 @@ class RabbitRecipePublisher(RecipePublisherPort):
         self._queue_names = queue_names
         self._connection: aio_pika.abc.AbstractRobustConnection | None = None
         self._exchange: aio_pika.abc.AbstractExchange | None = None
+        self._depth_channel: aio_pika.abc.AbstractChannel | None = None
 
     async def connect(self) -> None:
         """Відкрити з'єднання та канал, оголосити обмінник і черги (при старті)."""
@@ -68,7 +69,31 @@ class RabbitRecipePublisher(RecipePublisherPort):
         for name in self._queue_names:
             queue = await channel.declare_queue(name, durable=True)
             await queue.bind(self._exchange)
+        # Окремий канал для перевірки глибини черг: якщо перевірка впаде,
+        # канал публікації не постраждає.
+        self._depth_channel = await self._connection.channel()
         logger.info("Підключено до RabbitMQ, обмінник %s", self._exchange_name)
+
+    async def max_queue_depth(self) -> int:
+        """Найбільша кількість повідомлень серед наших черг.
+
+        declare_queue(passive=True) нічого не створює, лише повертає стан черги.
+        Якщо RabbitMQ зараз недоступний, повертаємо 0: публікація сама впаде з помилкою,
+        а гальмувати генератор через збій перевірки не потрібно.
+        """
+        if self._connection is None:
+            return 0
+        try:
+            if self._depth_channel is None or self._depth_channel.is_closed:
+                self._depth_channel = await self._connection.channel()
+            depths = []
+            for name in self._queue_names:
+                queue = await self._depth_channel.declare_queue(name, passive=True)
+                depths.append(queue.declaration_result.message_count or 0)
+            return max(depths, default=0)
+        except Exception:  # noqa: BLE001
+            logger.warning("Не вдалося перевірити глибину черг", exc_info=True)
+            return 0
 
     async def publish_batch(self, recipes: list[RawRecipe]) -> int:
         if self._exchange is None:

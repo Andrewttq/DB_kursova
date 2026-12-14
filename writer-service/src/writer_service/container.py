@@ -54,8 +54,14 @@ def build_container(settings: Settings) -> Container:
     # 1. Клієнти баз даних
     mongo = AsyncMongoClient(settings.mongo_url)
     es = AsyncElasticsearch(settings.es_url)
+    # liveness_check_timeout=0: перед кожним використанням з'єднання з пулу перевіряється.
+    # Без цього після перезапуску Neo4j драйвер брав «мертві» з'єднання й кожна пачка
+    # зависала на хвилини (перевірено: writer-neo4j стояв ~4 хв після перезапуску бази).
     neo4j = AsyncGraphDatabase.driver(
-        settings.neo4j_url, auth=(settings.neo4j_user, settings.neo4j_password)
+        settings.neo4j_url,
+        auth=(settings.neo4j_user, settings.neo4j_password),
+        liveness_check_timeout=0,
+        connection_timeout=5.0,
     )
     redis = Redis.from_url(settings.redis_url)
 

@@ -113,3 +113,34 @@ async def test_batches_are_written_one_at_a_time() -> None:
     assert use_case.max_running == 1
     assert use_case.saved == 1000
     assert all(m.acked for m in messages)
+
+
+class BrokenUseCase:
+    """Сховище «впало» (наприклад, вимкнули шард): кожен запис кидає помилку."""
+
+    async def save_batch(self, batch: list[RecipeIngestedEvent]) -> None:
+        raise ConnectionError("shard2RS недоступний")
+
+
+class TrackingMessage(FakeMessage):
+    def __init__(self, body: bytes) -> None:
+        super().__init__(body)
+        self.requeued = False
+
+    async def nack(self, requeue: bool = True) -> None:
+        self.requeued = requeue
+
+
+async def test_failed_batch_goes_back_to_queue_not_lost(monkeypatch) -> None:
+    """Пачка, яку не вдалося записати, повертається в чергу (nack requeue), а не губиться."""
+    from writer_service.adapters.inbound import rabbit_recipe_consumer
+
+    monkeypatch.setattr(rabbit_recipe_consumer, "RETRY_DELAY_SEC", 0)
+    consumer = RabbitRecipeConsumer(BrokenUseCase(), "", "recipes", "q", 10, 50, 1000)
+    messages = [TrackingMessage(BODY) for _ in range(10)]
+
+    for message in messages:
+        await consumer._on_message(message)
+
+    assert all(m.requeued for m in messages)
+    assert not any(m.acked for m in messages)
