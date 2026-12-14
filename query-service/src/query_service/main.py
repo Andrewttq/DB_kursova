@@ -7,6 +7,7 @@
     http://localhost:8000/docs  — автоматична документація API (Swagger)
 """
 
+import asyncio
 import logging.config
 import os
 from collections.abc import AsyncIterator
@@ -18,6 +19,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from contracts.logstream import setup_redis_logging
 from query_service.container import build_container
 from query_service.settings import Settings
 
@@ -25,6 +27,8 @@ settings = Settings()
 os.makedirs("logs", exist_ok=True)
 with open(settings.log_config, encoding="utf-8") as f:
     logging.config.dictConfig(yaml.safe_load(f))
+# Логи всіх сервісів збираються в Redis і показуються на сторінці /logs (завдання 19).
+setup_redis_logging("query-service", "query_service", settings.redis_url)
 
 container = build_container(settings)
 
@@ -32,7 +36,10 @@ container = build_container(settings)
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """Код до yield виконується при старті, після — при зупинці сервісу."""
+    # Фонове читання з БД (другий слайдер на головній); за замовчуванням зупинене.
+    reader_task = asyncio.create_task(container.shadow_reader.run_forever())
     yield
+    reader_task.cancel()
     await container.close()
 
 

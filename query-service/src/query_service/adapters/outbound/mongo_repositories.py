@@ -5,6 +5,7 @@ from dataclasses import fields
 from pymongo import AsyncMongoClient
 
 from query_service.application.ports.outbound.chef_repositories import ChefReadRepository
+from query_service.application.ports.outbound.reader_ports import RecipeIdSourcePort
 from query_service.application.ports.outbound.recipe_repositories import RecipeReadRepository
 from query_service.domain.chef import Chef
 from query_service.domain.recipe import Recipe
@@ -87,3 +88,16 @@ class MongoChefReadRepository(ChefReadRepository):
     async def find_by_id(self, chef_id: str) -> Chef | None:
         doc = await self._collection.find_one({"_id": chef_id})
         return _to_chef(doc) if doc is not None else None
+
+
+class MongoRecipeIdSource(RecipeIdSourcePort):
+    """Випадкові id рецептів для фонового читання: агрегація $sample."""
+
+    def __init__(self, client: AsyncMongoClient, db_name: str) -> None:
+        self._collection = client[db_name]["recipes"]
+
+    async def sample_ids(self, count: int) -> list[str]:
+        cursor = await self._collection.aggregate(
+            [{"$sample": {"size": count}}, {"$project": {"_id": 1}}]
+        )
+        return [doc["_id"] for doc in await cursor.to_list()]

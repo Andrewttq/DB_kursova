@@ -1,0 +1,22 @@
+{# Слайдер фонового читання з БД. Контекст: config (ReaderConfigDTO). #}
+<form hx-post="/ui/reader" hx-target="#reader" hx-trigger="change delay:150ms">
+  <div style="display:flex; gap:1rem; align-items:center; flex-wrap:wrap">
+    <input type="range" name="rate" min="10" max="{{ max_rate }}" step="10" value="{{ config.rate_per_sec }}"
+           style="flex:1 1 300px" oninput="this.nextElementSibling.value = this.value">
+    <output>{{ config.rate_per_sec }}</output> читань/с
+    <input type="hidden" name="running" value="{{ '1' if config.running else '0' }}">
+    {% if config.running %}
+      <span class="badge ok">читає</span>
+      <button type="button" class="secondary"
+              hx-post="/ui/reader" hx-target="#reader" hx-include="closest form"
+              hx-vals='{"running": "0"}'>Стоп</button>
+    {% else %}
+      <span class="badge empty">зупинено</span>
+      <button type="button"
+              hx-post="/ui/reader" hx-target="#reader" hx-include="closest form"
+              hx-vals='{"running": "1"}'>Старт</button>
+    {% endif %}
+  </div>
+</form>
+<p class="muted">У фоні сервер читає картки рецептів з MongoDB (find_one за _id) з цією швидкістю.
+  ~80 % запитів — нові рецепти, ~20 % — повтори. Фактична швидкість — у «Статистиці».</p>

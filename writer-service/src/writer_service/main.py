@@ -13,6 +13,7 @@ import os
 
 import yaml
 
+from contracts.logstream import setup_redis_logging
 from writer_service.container import build_container
 from writer_service.settings import Settings
 
@@ -26,6 +27,7 @@ def setup_logging(path: str) -> None:
 async def main() -> None:
     settings = Settings()
     setup_logging(settings.log_config)
+    setup_redis_logging(f"writer-{settings.writer_role}", "writer_service", settings.redis_url)
     container = build_container(settings)
 
     # Схему сховища готуємо один раз при старті, до читання черги.

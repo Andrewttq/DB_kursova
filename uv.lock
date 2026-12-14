@@ -177,10 +177,14 @@ version = "0.1.0"
 source = { editable = "contracts" }
 dependencies = [
     { name = "pydantic" },
+    { name = "redis" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pydantic", specifier = ">=2.8" }]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2.8" },
+    { name = "redis", specifier = ">=5.0" },
+]
 
 [[package]]
 name = "distlib"
@@ -745,6 +749,7 @@ name = "query-service"
 version = "0.1.0"
 source = { editable = "query-service" }
 dependencies = [
+    { name = "contracts" },
     { name = "elasticsearch", extra = ["async"] },
     { name = "fastapi" },
     { name = "httpx" },
@@ -760,6 +765,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "contracts", editable = "contracts" },
     { name = "elasticsearch", extras = ["async"], specifier = ">=8.15,<9" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },

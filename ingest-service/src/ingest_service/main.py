@@ -10,6 +10,7 @@ import os
 
 import yaml
 
+from contracts.logstream import setup_redis_logging
 from ingest_service.container import build_container
 from ingest_service.settings import Settings
 
@@ -24,6 +25,7 @@ def setup_logging(path: str) -> None:
 async def main() -> None:
     settings = Settings()
     setup_logging(settings.log_config)
+    setup_redis_logging("ingest-service", "ingest_service", settings.redis_url)
     container = build_container(settings)
 
     await container.publisher.connect()

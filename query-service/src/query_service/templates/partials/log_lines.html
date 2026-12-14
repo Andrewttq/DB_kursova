@@ -1,0 +1,19 @@
+{# Рядки логів. Контекст: entries (list[LogEntry]). #}
+{% set colors = {"DEBUG": "#6b6b6b", "INFO": "#1f6f3a", "WARNING": "#9a6200", "ERROR": "#b3261e"} %}
+<p class="muted" style="margin:0 0 .4rem">Показано {{ entries|length }} рядків, найновіші зверху.</p>
+<div style="font-family: ui-monospace, Consolas, monospace; font-size: .82rem; max-height: 60vh; overflow-y: auto;
+            border: 1px solid var(--line); border-radius: 8px; padding: .3rem .5rem; background: #fcfcfb">
+  {% for e in entries %}
+  {# Сітка з 4 колонок: час · рівень · сервіс · повідомлення. pre-wrap лише в тексті повідомлення
+     (там бувають переноси, напр. traceback), інакше пробіли шаблону ламають рядок. #}
+  <div style="display: grid; grid-template-columns: 4.6rem 4.8rem 8.5rem 1fr; gap: .5rem; align-items: baseline;
+              padding: 3px 0; border-bottom: 1px dotted #eee">
+    <time class="muted" data-utc="{{ e.timestamp.isoformat() }}">{{ e.timestamp.strftime("%H:%M:%S") }}</time>
+    <b style="color: {{ colors.get(e.level, '#1d1d1d') }}">{{ e.level }}</b>
+    <span><span class="badge">{{ e.service }}</span></span>
+    <span style="white-space: pre-wrap; overflow-wrap: anywhere"><span class="muted" title="{{ e.logger }}">{{ e.logger.split('.')[-1] }}:</span> {{ e.message }}</span>
+  </div>
+  {% else %}
+  <p class="muted">Немає рядків, що підходять під фільтр. Якщо сервіси щойно запущені — зачекайте кілька секунд.</p>
+  {% endfor %}
+</div>
