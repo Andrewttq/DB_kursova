@@ -16,6 +16,8 @@ from writer_service.application.ports.inbound.save_recipes_use_case import SaveR
 
 logger = logging.getLogger(__name__)
 
+RETRY_DELAY_SEC = 2.0  # пауза перед повтором пачки, коли сховище недоступне
+
 
 class RabbitRecipeConsumer:
     """Накопичує повідомлення в пачку і передає її в SaveRecipesUseCase.
@@ -129,7 +131,17 @@ class RabbitRecipeConsumer:
                 for msg in messages_to_process:
                     await msg.ack()
             except Exception as e:
-                logger.error("Помилка обробки пачки: %s", e)
+                # Сховище недоступне (напр., вимкнули шард). Пачку повертаємо в чергу цілком:
+                # навіть якщо частина документів уже записалась, повторний upsert/MERGE за id
+                # нічого не дублює. Пауза — щоб не крутити помилку в циклі сотні разів за секунду;
+                # поки чекаємо, нові повідомлення просто накопичуються в черзі RabbitMQ.
+                logger.error(
+                    "Помилка запису пачки (%d шт.), повтор через %.0f с: %s",
+                    len(messages_to_process),
+                    RETRY_DELAY_SEC,
+                    e,
+                )
+                await asyncio.sleep(RETRY_DELAY_SEC)
                 for msg in messages_to_process:
                     await msg.nack(requeue=True)
 

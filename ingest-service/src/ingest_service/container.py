@@ -18,6 +18,7 @@ from ingest_service.adapters.outbound.redis_ingest_config_repository import (
 from ingest_service.adapters.outbound.redis_ingest_stats_repository import (
     RedisIngestStatsRepository,
 )
+from ingest_service.application.services.backpressure import Backpressure
 from ingest_service.application.services.ingest_service import IngestService
 from ingest_service.application.services.rate_limiter import RateLimiter
 from ingest_service.settings import Settings
@@ -55,6 +56,9 @@ def build_container(settings: Settings) -> Container:
         config=config,
         stats=stats,
         rate_limiter=RateLimiter(settings.ingest_tick_seconds, clock=time.monotonic),
+        backpressure=Backpressure(
+            settings.ingest_queue_high, settings.ingest_queue_low, clock=time.monotonic
+        ),
     )
 
     # 3. Вхідний адаптер отримує вхідний порт

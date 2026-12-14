@@ -5,7 +5,9 @@ from redis.asyncio import Redis
 from ingest_service.application.ports.outbound.ingest_config_port import IngestConfigPort
 
 KEY = "ingest:config"
-MIN_RATE, MAX_RATE = 10, 5000
+# Ті самі межі, що й у слайдера (query-service/.../application/limits.py): навіть якщо
+# в Redis записали більше, генератор не перевищить перевірену межу.
+MIN_RATE, MAX_RATE = 10, 500
 
 
 class RedisIngestConfigRepository(IngestConfigPort):

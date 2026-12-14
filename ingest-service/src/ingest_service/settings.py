@@ -23,10 +23,11 @@ class Settings(BaseSettings):
     # recipes.es і recipes.neo4j, які оголошують екземпляри writer-service.
     rabbit_exchange: str = "recipes"
     rabbit_queues: list[str] = ["recipes.mongo", "recipes.es", "recipes.neo4j"]
-    # true — повідомлення записуються на диск RabbitMQ і переживають його перезапуск,
-    # але кожне підтвердження чекає fsync (у Docker на Windows ~50 мс) і стеля ~250/с.
-    # false — повідомлення лише в пам'яті: 5000/с, а при падінні RabbitMQ втрачається
-    # тільки ще не записаний хвіст черги (джерело істини — MongoDB і CSV).
+    # true — повідомлення записуються на диск RabbitMQ і переживають його перезапуск та
+    # аварію Docker (перевірено: після аварії всі три бази мали однакову кількість рецептів).
+    # Публікація при цьому 750–1 390 повідомлень/с, тобто швидша за запис у MongoDB.
+    # false — лише в пам'яті: трохи швидше, але при аварії губиться хвіст черги
+    # (так після аварій Docker у MongoDB бракувало 2 075 рецептів).
     rabbit_persistent: bool = True
     redis_url: str = "redis://localhost:6379/0"
 
@@ -36,5 +37,10 @@ class Settings(BaseSettings):
     # Період одного такту. 0,1 с замість 1 с, щоб при 5000 записів/с не було залпу
     # з 5000 повідомлень на початку кожної секунди.
     ingest_tick_seconds: float = 0.1
+
+    # Зворотний тиск: якщо найдовша черга досягла high, генератор чекає, доки
+    # writer'и розберуть її до low (див. application/services/backpressure.py).
+    ingest_queue_high: int = 30000
+    ingest_queue_low: int = 10000
 
     log_config: Path = SERVICE_DIR / "config" / "logging.yaml"
