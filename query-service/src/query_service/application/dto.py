@@ -10,6 +10,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from query_service.application.limits import MAX_RATE, MAX_READ_RATE, MIN_RATE, MIN_READ_RATE
+
 # ---------- Рецепти ----------
 
 
@@ -103,8 +105,15 @@ class SearchLogDTO(BaseModel):
 class IngestConfigDTO(BaseModel):
     """Значення слайдера та перемикача Старт/Стоп."""
 
-    rate_per_sec: int = Field(ge=10, le=5000)
+    rate_per_sec: int = Field(ge=MIN_RATE, le=MAX_RATE)
     running: bool = True
+
+
+class ReaderConfigDTO(BaseModel):
+    """Слайдер фонового читання з БД."""
+
+    rate_per_sec: int = Field(ge=MIN_READ_RATE, le=MAX_READ_RATE)
+    running: bool = False
 
 
 class StatsDTO(BaseModel):
@@ -117,6 +126,10 @@ class StatsDTO(BaseModel):
     recent_searches: list[SearchLogDTO]
     published_rps: float = 0.0  # середня швидкість за ~5 с, записів/с
     saved_rps: dict[str, float] = {}
+    reads_total: int = 0  # фонове читання з MongoDB
+    read_rps: float = 0.0
+    repeat_share: float = 0.0
+    chart: dict[str, list[float]] = {}  # швидкості за останню хвилину, точка на секунду
 
 
 # ---------- Аналітика (завдання 14) ----------

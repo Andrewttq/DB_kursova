@@ -15,12 +15,16 @@ from query_service.application.ports.outbound.monitoring_ports import (
     IngestConfigPort,
     StatsReadRepository,
 )
+from query_service.application.ports.outbound.reader_ports import (
+    ReadCounterPort,
+    ReaderConfigPort,
+)
 from query_service.application.ports.outbound.search_ports import (
     SearchCachePort,
     SearchLogRepository,
 )
 from query_service.domain.search import SearchHit, SearchLogEntry
-from query_service.domain.stats import IngestConfig
+from query_service.domain.stats import IngestConfig, ReaderConfig
 
 SEARCH_LOG_KEY = "search:log"
 SEARCH_LOG_MAX = 100
@@ -93,6 +97,7 @@ class RedisStatsReadRepository(StatsReadRepository):
         names = ["read", "published"]
         names += [f"saved:{r}" for r in WRITER_ROLES]
         names += [f"failed:{r}" for r in WRITER_ROLES]
+        names += ["reads", "reads_repeat"]  # фонове читання (ShadowReader)
         values = await self._client.mget([f"stats:{n}" for n in names])
         return {name: int(value or 0) for name, value in zip(names, values, strict=True)}
 
@@ -125,3 +130,41 @@ class RedisIngestConfigRepository(IngestConfigPort):
             self.KEY,
             mapping={"rate": config.rate_per_sec, "running": "1" if config.running else "0"},
         )
+
+
+# ------------------------------------------------- фонове читання (слайдер читання)
+
+
+class RedisReaderConfigRepository(ReaderConfigPort):
+    """Хеш `reader:config` з полями rate і running. За замовчуванням читання зупинене."""
+
+    KEY = "reader:config"
+
+    def __init__(self, client: Redis, default_rate: int = 50) -> None:
+        self._client = client
+        self._default_rate = default_rate
+
+    async def get(self) -> ReaderConfig:
+        data = await self._client.hgetall(self.KEY)
+        rate = int(data.get(b"rate", self._default_rate))
+        running = data.get(b"running", b"0") == b"1"
+        return ReaderConfig(rate_per_sec=rate, running=running)
+
+    async def save(self, config: ReaderConfig) -> None:
+        await self._client.hset(
+            self.KEY,
+            mapping={"rate": config.rate_per_sec, "running": "1" if config.running else "0"},
+        )
+
+
+class RedisReadCounter(ReadCounterPort):
+    """Лічильники stats:reads (усього прочитано) і stats:reads_repeat (з них повторів)."""
+
+    def __init__(self, client: Redis) -> None:
+        self._client = client
+
+    async def add(self, reads: int, repeats: int) -> None:
+        async with self._client.pipeline(transaction=False) as pipe:
+            pipe.incrby("stats:reads", reads)
+            pipe.incrby("stats:reads_repeat", repeats)
+            await pipe.execute()

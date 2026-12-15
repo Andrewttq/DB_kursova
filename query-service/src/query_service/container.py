@@ -20,6 +20,7 @@ from redis.asyncio import Redis
 from query_service.adapters.inbound.analytics_controller import AnalyticsController
 from query_service.adapters.inbound.chef_controller import ChefController
 from query_service.adapters.inbound.health_controller import HealthController
+from query_service.adapters.inbound.logs_controller import LogsController
 from query_service.adapters.inbound.monitoring_controller import MonitoringController
 from query_service.adapters.inbound.recipe_controller import RecipeController
 from query_service.adapters.inbound.recipe_pages_controller import RecipePagesController
@@ -31,23 +32,29 @@ from query_service.adapters.outbound.mongo_analytics_repository import (
 )
 from query_service.adapters.outbound.mongo_repositories import (
     MongoChefReadRepository,
+    MongoRecipeIdSource,
     MongoRecipeReadRepository,
 )
 from query_service.adapters.outbound.neo4j_repositories import Neo4jRecipeGraphReadRepository
 from query_service.adapters.outbound.rabbit_metrics import RabbitQueueMetricsAdapter
+from query_service.adapters.outbound.redis_log_repository import RedisLogRepository
 from query_service.adapters.outbound.redis_repositories import (
     RedisIngestConfigRepository,
+    RedisReadCounter,
+    RedisReaderConfigRepository,
     RedisSearchCache,
     RedisSearchLogRepository,
     RedisStatsReadRepository,
 )
 from query_service.application.facades.analytics_facade import AnalyticsFacade
 from query_service.application.facades.chef_query_facade import ChefQueryFacade
+from query_service.application.facades.logs_facade import LogsFacade
 from query_service.application.facades.monitoring_facade import MonitoringFacade
 from query_service.application.facades.recipe_query_facade import RecipeQueryFacade
 from query_service.application.facades.search_facade import SearchFacade
 from query_service.application.services.analytics_service import RecipeAnalyticsService
 from query_service.application.services.chef_service import ChefService
+from query_service.application.services.log_service import LogService
 from query_service.application.services.monitoring_services import (
     GeneratorControlService,
     StatsService,
@@ -62,6 +69,7 @@ from query_service.application.services.search_services import (
     SearchCacheService,
     SearchLogService,
 )
+from query_service.application.services.shadow_reader import ReaderControlService, ShadowReader
 from query_service.settings import Settings
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
@@ -75,6 +83,7 @@ class Container:
     redis: Redis
     http: httpx.AsyncClient
     routers: list[APIRouter]
+    shadow_reader: ShadowReader
 
     async def close(self) -> None:
         await self.mongo.close()
@@ -96,9 +105,11 @@ def build_container(settings: Settings) -> Container:
     templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
     # 2. Сервіси з вихідними адаптерами
-    recipes = RecipeInformationService(MongoRecipeReadRepository(mongo, settings.mongo_db))
+    recipe_repo = MongoRecipeReadRepository(mongo, settings.mongo_db)
+    chef_repo = MongoChefReadRepository(mongo, settings.mongo_db)
+    recipes = RecipeInformationService(recipe_repo)
     relations = RecipeRelationService(Neo4jRecipeGraphReadRepository(neo4j))
-    chefs = ChefService(MongoChefReadRepository(mongo, settings.mongo_db))
+    chefs = ChefService(chef_repo)
     search_log = SearchLogService(RedisSearchLogRepository(redis))
     stats = StatsService(
         RedisStatsReadRepository(redis),
@@ -107,6 +118,13 @@ def build_container(settings: Settings) -> Container:
     generator = GeneratorControlService(
         RedisIngestConfigRepository(redis, settings.ingest_default_rate),
         settings.ingest_default_rate,
+    )
+    reader_config = RedisReaderConfigRepository(redis)
+    shadow_reader = ShadowReader(
+        reader_config,
+        recipe_repo,
+        MongoRecipeIdSource(mongo, settings.mongo_db),
+        RedisReadCounter(redis),
     )
     analytics = RecipeAnalyticsService(MongoRecipeAnalyticsRepository(mongo, settings.mongo_db))
 
@@ -121,8 +139,14 @@ def build_container(settings: Settings) -> Container:
         search=RecipeSearchService(ElasticRecipeSearchRepository(es, settings.es_index)),
         log=search_log,
     )
-    monitoring_facade = MonitoringFacade(stats=stats, search_log=search_log, generator=generator)
+    monitoring_facade = MonitoringFacade(
+        stats=stats,
+        search_log=search_log,
+        generator=generator,
+        reader=ReaderControlService(reader_config),
+    )
     analytics_facade = AnalyticsFacade(analytics)
+    logs_facade = LogsFacade(LogService(RedisLogRepository(redis)))
 
     # 4. Контролери (вхідні адаптери)
     routers = [
@@ -130,9 +154,20 @@ def build_container(settings: Settings) -> Container:
         ChefController(chef_facade).router,
         HealthController(redis, mongo).router,
         SearchController(search_facade, templates).router,
-        MonitoringController(monitoring_facade, monitoring_facade, templates).router,
+        MonitoringController(
+            monitoring_facade, monitoring_facade, templates, reader=monitoring_facade
+        ).router,
         RecipePagesController(recipe_facade, chef_facade, templates).router,
         AnalyticsController(analytics_facade, templates).router,
+        LogsController(logs_facade, templates).router,
         UiController(templates).router,
     ]
-    return Container(mongo=mongo, es=es, neo4j=neo4j, redis=redis, http=http, routers=routers)
+    return Container(
+        mongo=mongo,
+        es=es,
+        neo4j=neo4j,
+        redis=redis,
+        http=http,
+        routers=routers,
+        shadow_reader=shadow_reader,
+    )

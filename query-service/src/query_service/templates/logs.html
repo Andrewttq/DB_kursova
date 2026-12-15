@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Recipes Hub: логи{% endblock %}
+{% block content %}
+  <h1>Логи всіх сервісів</h1>
+  <p class="muted">Кожен сервіс пише логи у файл, у консоль і в Redis (потік <code>logs:stream</code>,
+    останні ~5000 рядків). Вікно оновлюється щосекунди.</p>
+
+  <!-- Рівні логів: зміна з сайту записується в Redis, сервіс підхоплює її за ~2 с -->
+  <section>
+    <h2>Рівні логів</h2>
+    <div id="log-levels" hx-get="/ui/logs/levels" hx-trigger="load">Завантаження…</div>
+  </section>
+
+  <section>
+    <h2>Вікно логів</h2>
+    <form id="log-filters" class="filters" onsubmit="return false">
+      <label>Рівень, від
+        <select name="level">
+          {% for l in levels %}<option {% if l == "INFO" %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Сервіс
+        <select name="service">
+          <option value="">усі</option>
+          {% for s in services %}<option>{{ s }}</option>{% endfor %}
+        </select>
+      </label>
+      <label style="flex:1 1 260px">Пошук по тексту
+        <input type="search" name="q" placeholder="наприклад: пачку, ERROR, chicken" autocomplete="off">
+      </label>
+      <label>Рядків
+        <select name="limit"><option>50</option><option selected>200</option><option>1000</option></select>
+      </label>
+      <label style="flex-direction:row; gap:.4rem; align-items:center">
+        <input type="checkbox" id="live" checked> оновлювати щосекунди
+      </label>
+    </form>
+    <div id="log-lines" hx-get="/ui/logs" hx-include="#log-filters"
+         hx-trigger="load, every 1s [document.getElementById('live').checked], change from:#log-filters, input delay:300ms from:#log-filters">
+      Завантаження…
+    </div>
+  </section>
+{% endblock %}

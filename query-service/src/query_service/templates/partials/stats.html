@@ -1,10 +1,16 @@
 {# Фрагмент статистики. Контекст: stats (StatsDTO). Оновлюється щосекунди. #}
 {% set names = {"mongo": "MongoDB", "es": "Elasticsearch", "neo4j": "Neo4j"} %}
+{% include "partials/rate_chart.html" %}
 <div class="grid">
   <div class="metric">Публікація в RabbitMQ<b>{{ "%.0f"|format(stats.published_rps) }} /с</b></div>
   {% for role in ["mongo", "es", "neo4j"] %}
   <div class="metric">Запис у {{ names[role] }}<b>{{ "%.0f"|format(stats.saved_rps.get(role, 0)) }} /с</b></div>
   {% endfor %}
+</div>
+<div class="grid" style="margin-top:.6rem">
+  <div class="metric">Читання з MongoDB (фон)<b>{{ "%.0f"|format(stats.read_rps) }} /с</b></div>
+  <div class="metric">Прочитано всього<b>{{ "{:,}".format(stats.reads_total).replace(",", " ") }}</b></div>
+  <div class="metric">Повторних читань<b>{{ "%.0f"|format(stats.repeat_share * 100) }} %</b></div>
 </div>
 <p class="muted" style="margin:.4rem 0 .8rem">Середня швидкість за останні ~5 с (різниця лічильників у Redis).</p>
 <div class="grid">
@@ -21,7 +27,11 @@
     <td class="num">{{ "%.0f"|format(stats.saved_rps.get(role, 0)) }}</td>
     <td class="num">{{ "{:,}".format(stats.saved_total.get(role, 0)).replace(",", " ") }}</td>
     <td class="muted">{{ queue }}</td>
-    <td class="num">{{ "{:,}".format(stats.queue_depths.get(queue, 0)).replace(",", " ") }}</td>
+    <td class="num">{{ "{:,}".format(stats.queue_depths.get(queue, 0)).replace(",", " ") }}
+      {% set depth = stats.queue_depths.get(queue, 0) %}
+      <div style="background:#eee; height:6px; border-radius:3px; margin-top:2px">
+        <div style="background:{{ '#c62828' if depth > 10000 else '#e8590c' if depth > 1000 else '#2e9b4f' }};
+                    width:{{ [depth / 200, 100]|min }}%; height:6px; border-radius:3px"></div></div></td>
   </tr>
   {% endfor %}
 </table>

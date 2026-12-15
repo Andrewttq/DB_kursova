@@ -1,0 +1,21 @@
+{# Графік швидкостей за останню хвилину (SVG без бібліотек). Контекст: stats.chart. #}
+{% set series = [("published", "Публікація", "#6b6b6b"), ("mongo", "Запис Mongo", "#b4441f"),
+                 ("es", "Запис ES", "#1c64f2"), ("neo4j", "Запис Neo4j", "#2e9b4f"),
+                 ("reads", "Читання Mongo", "#8a2be2")] %}
+{% set ns = namespace(top=10) %}
+{% for key, _, _ in series %}{% for v in stats.chart.get(key, []) %}{% if v > ns.top %}{% set ns.top = v %}{% endif %}{% endfor %}{% endfor %}
+<svg viewBox="0 0 600 160" style="width:100%; height:180px; background:#fcfcfb; border:1px solid var(--line); border-radius:8px">
+  <text x="6" y="14" font-size="11" fill="#6b6b6b">{{ "%.0f"|format(ns.top) }} /с</text>
+  <text x="6" y="154" font-size="11" fill="#6b6b6b">0 · остання хвилина →</text>
+  <line x1="0" y1="150" x2="600" y2="150" stroke="#ddd"/>
+  {% for key, _, color in series %}
+  {% set pts = stats.chart.get(key, []) %}
+  {% if pts|length > 1 %}
+  <polyline fill="none" stroke="{{ color }}" stroke-width="2"
+    points="{% for v in pts %}{{ (600 - (pts|length - loop.index) * 10)|round(1) }},{{ (150 - v / ns.top * 130)|round(1) }} {% endfor %}"/>
+  {% endif %}
+  {% endfor %}
+</svg>
+<div class="muted" style="display:flex; gap:1rem; flex-wrap:wrap; font-size:.85rem">
+  {% for key, label, color in series %}<span><b style="color:{{ color }}">━</b> {{ label }}</span>{% endfor %}
+</div>

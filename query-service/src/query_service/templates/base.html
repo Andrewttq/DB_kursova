@@ -8,6 +8,18 @@
   <!-- HTMX: атрибути hx-* у розмітці замість власного JavaScript.
        Файл лежить у static/, тож інтерфейс працює і без інтернету (на захисті теж). -->
   <script src="/static/htmx.min.js"></script>
+  <script>
+    // Сервер зберігає час у UTC; тут показуємо його за годинником комп'ютера, на якому відкрито сайт.
+    function localTimes(root) {
+      root.querySelectorAll("time[data-utc]").forEach(t => {
+        const d = new Date(t.dataset.utc);
+        if (!isNaN(d)) t.textContent = d.toLocaleTimeString("uk-UA", { hour12: false });
+        t.removeAttribute("data-utc");
+      });
+    }
+    document.addEventListener("DOMContentLoaded", () => localTimes(document));
+    document.addEventListener("htmx:afterSettle", e => localTimes(e.target));
+  </script>
   <style>
     :root { --line: #e3e3e3; --muted: #6b6b6b; --accent: #b4441f; --bg-soft: #f7f5f2; }
     * { box-sizing: border-box; }
@@ -18,6 +30,7 @@
     header .logo { font-weight: 700; font-size: 1.25rem; color: var(--accent); text-decoration: none; }
     header nav a { margin-right: 1rem; color: #1d1d1d; text-decoration: none; }
     header nav a:hover { color: var(--accent); }
+    h1::first-letter { text-transform: uppercase; } /* назви рецептів у датасеті з малої літери */
     section { border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1rem;
               overflow-x: auto; }
     h1 { margin: .2rem 0 .8rem; } h2 { margin: 0 0 .6rem; font-size: 1.15rem; }
@@ -54,6 +67,7 @@
       <a href="/">Пошук і моніторинг</a>
       <a href="/recipes">Рецепти</a>
       <a href="/analytics">Аналітика по шардах</a>
+      <a href="/logs">Логи</a>
       <a href="/docs">API</a>
     </nav>
   </header>

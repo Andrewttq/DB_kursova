@@ -1,0 +1,22 @@
+{# Таблиця рівнів логів. Контекст: current (сервіс -> рівень), levels. #}
+{% if current %}
+<table>
+  <tr><th>Сервіс</th><th>Рівень зараз</th><th>Змінити</th></tr>
+  {% for service, level in current.items() %}
+  <tr>
+    <td>{{ service }}</td>
+    <td><span class="badge {% if level == 'ERROR' %}empty{% elif level == 'DEBUG' %}cache{% else %}ok{% endif %}">{{ level }}</span></td>
+    <td>
+      {% for l in levels %}
+      <button type="button" class="{% if l != level %}secondary{% endif %}" style="padding:.15rem .5rem; font-size:.8rem"
+              hx-post="/ui/logs/levels" hx-target="#log-levels"
+              hx-vals='{"service": "{{ service }}", "level": "{{ l }}"}'>{{ l }}</button>
+      {% endfor %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+<p class="muted">DEBUG — найдетальніше (час кожного запиту до БД), ERROR — лише збої.</p>
+{% else %}
+<p class="muted">Сервіси ще не зареєструвалися (кожен з'являється тут через ~2 с після старту).</p>
+{% endif %}
