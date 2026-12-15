@@ -21,7 +21,7 @@ CSV (Food.com) → ingest-service → RabbitMQ → writer-service → MongoDB (3
 
 | Сервіс | Роль |
 |---|---|
-| `ingest-service` | Читає рецепти з CSV із заданою швидкістю (10–5000/с) і публікує в RabbitMQ |
+| `ingest-service` | Читає рецепти з CSV із заданою швидкістю (10–500/с) і публікує в RabbitMQ; якщо бази не встигають і черга доходить до 30 000, сам чекає |
 | `writer-service` | Command: забирає повідомлення пачками і записує в MongoDB, Neo4j, Elasticsearch |
 | `query-service` | Query: пошук, картки рецептів, рекомендації, статистика, веб-інтерфейс |
 | `contracts` | Спільний формат повідомлень між сервісами |
@@ -44,9 +44,30 @@ src/<service>/
   main.py                  точка входу
 ```
 
-### Початок роботи
+### Запуск одним кліком
 
-Потрібно: Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), Docker Desktop (з етапу підключення БД).
+1. Покласти `RAW_recipes.csv` у папку `data/` (посилання на набір даних нижче).
+2. Запустити Docker Desktop.
+3. Подвійний клік по **`start.bat`** — підніме кластер MongoDB (3 шарди), Redis, Elasticsearch, Neo4j, RabbitMQ, завантажить дані й відкриє http://localhost:8000.
+   **`start_replicas.bat`** — те саме, але кожен шард має ще 2 копії (реплікація, +~1,2 ГБ пам'яті).
+4. Зупинити — **`stop.bat`** (дані лишаються).
+5. Демо відмови шарда: **`shard_off.bat`** вимикає `mongo-shard2` так, ніби на сервері зникло живлення (`docker kill`), **`shard_on.bat`** повертає його. Поки шард вимкнений, запис у Mongo стоїть, а повідомлення чекають у черзі `recipes.mongo`. Після повернення writer дописує їх, і жоден рецепт не губиться.
+
+Що є на сайті:
+
+| Сторінка | Що показує |
+|---|---|
+| `/` | стан системи (бази, шарди, вузли), пошук, два слайдери (запис і читання), графік швидкостей, черги |
+| `/recipes`, `/recipes/{id}`, `/chefs/{id}` | список з фільтрами, картка рецепта, схожі рецепти, профіль шефа |
+| `/analytics` | один запит по всіх шардах (map-reduce через aggregation) |
+| `/logs` | логи всіх сервісів у реальному часі, пошук, зміна рівня |
+| `/docs` | документація API |
+
+Документи до завдань: `docs/TASK_15_21_RESILIENCE.md`, `docs/TASK_16_MIGRATIONS.md`, `docs/TASK_17_ORM.md`, `docs/TASK_18_TRANSACTIONS.md`, діаграми класів — `docs/diagrams/` (оновити: `uv run python scripts/class_diagram.py`).
+
+### Розробка
+
+Потрібно: Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), Docker Desktop.
 
 ```bash
 git clone <url> && cd recipes-hub
@@ -87,7 +108,7 @@ Three microservices (Python 3.12, FastAPI, asyncio), each built internally with 
 
 | Service | Role |
 |---|---|
-| `ingest-service` | Reads recipes from CSV at a configurable rate (10–5000/s) and publishes them to RabbitMQ |
+| `ingest-service` | Reads recipes from CSV at a configurable rate (10–500/s) and publishes them to RabbitMQ; pauses when a queue reaches 30,000 (backpressure) |
 | `writer-service` | Command side: consumes messages in batches and writes to MongoDB, Neo4j, Elasticsearch |
 | `query-service` | Query side: search, recipe cards, recommendations, statistics, web UI |
 | `contracts` | Shared message format between services |

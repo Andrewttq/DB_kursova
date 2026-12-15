@@ -1,0 +1,46 @@
+{# Блок «Стан системи». Контекст: status (SystemStatus), total (усього рецептів на шардах). #}
+<div class="grid">
+  {% for c in status.components %}
+  <div class="metric" style="border-left: 5px solid {{ '#2e9b4f' if c.ok else '#c62828' }}">
+    {{ c.name }}
+    <b style="font-size:1rem; color: {{ '#1f6f3a' if c.ok else '#b3261e' }}">{{ "працює" if c.ok else "НЕ ПРАЦЮЄ" }}</b>
+    <span class="muted">{{ c.detail }}</span>
+  </div>
+  {% endfor %}
+</div>
+
+<h3 style="margin:1rem 0 .4rem; font-size:1rem">Шарди MongoDB</h3>
+{% if status.shards %}
+<table>
+  <tr><th>Шард</th><th style="width:30%">Рецептів (частка)</th><th class="num" style="white-space:nowrap" title="операцій запису на PRIMARY шарда за секунду">Запис/с</th><th class="num" style="white-space:nowrap" title="операцій читання на PRIMARY шарда за секунду">Читання/с</th><th>Вузли</th></tr>
+  {% for s in status.shards %}
+  {% set pct = (s.docs / total * 100) %}
+  {% set down = s.nodes and not (s.nodes | selectattr("state", "equalto", "PRIMARY") | list) %}
+  <tr{% if down %} style="background:#fdecea"{% endif %}>
+    <td><b>{{ s.name }}</b>{% if down %}<br><b style="color:#b3261e">недоступний: його рецепти зараз не читаються й не пишуться, нові чекають у черзі RabbitMQ</b>{% endif %}{% if s.is_primary_shard %}<br><span class="muted" title="Головний шард бази: тут ще й нешардована колекція chefs, тому запису більше">головний · chefs</span>{% endif %}</td>
+    <td>
+      <div style="background:#eee; border-radius:4px; height:16px; position:relative">
+        <div style="background:#b4441f; width:{{ '%.1f'|format(pct) }}%; height:16px; border-radius:4px"></div>
+      </div>
+      <span class="muted">{% if s.docs_stale %}≈ {% endif %}{{ "{:,}".format(s.docs).replace(",", " ") }} ({{ "%.0f"|format(pct) }} %){% if s.docs_stale %} · остання відома кількість{% endif %}</span>
+    </td>
+    <td class="num">{{ "%.0f"|format(s.writes_per_sec) }}</td>
+    <td class="num">{{ "%.0f"|format(s.reads_per_sec) }}</td>
+    <td>
+      {% for n in s.nodes %}
+      <span style="white-space:nowrap" class="badge {% if n.state == 'PRIMARY' %}ok{% elif n.state == 'SECONDARY' %}cache{% elif n.state == 'DOWN' %}empty{% endif %}"
+            title="{{ n.host }}">{{ n.host.split(':')[0] }} · {{ n.state }}</span>
+      {% endfor %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+<p class="muted">Ключ шардування — хеш <code>_id</code>, тому і дані, і навантаження діляться приблизно
+  порівну (~33 %). «Запис» і «Читання» — операції на PRIMARY шарда за секунду (serverStatus.opcounters):
+  пересуньте слайдер завантаження або увімкніть фонове читання, і ці числа виростуть на всіх трьох шардах.
+  На «головному» шарді бази лежить ще й невелика нешардована колекція <code>chefs</code>
+  (кухар записується разом із кожним рецептом), тому запису там більше.
+  PRIMARY приймає запис, SECONDARY — копія. Якщо вузол упав — він червоний (DOWN).</p>
+{% else %}
+<p class="muted">mongos недоступний — даних про шарди немає.</p>
+{% endif %}

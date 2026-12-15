@@ -1,0 +1,56 @@
+digraph G {
+  rankdir=LR; newrank=true; fontname="Helvetica"; nodesep=0.15; ranksep=1.2;
+  node [shape=box, style="rounded,filled", fillcolor=white, fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9];
+  label="query_2_recipes_chefs: діаграма класів (згенеровано з коду)\nсуцільна стрілка з трикутником — клас реалізує інтерфейс; пунктирна — отримує інший клас у конструкторі"; labelloc=t; fontsize=14;
+  subgraph cluster_0 { label="Вхідні адаптери (контролери, споживач черги)"; style=filled; color="#fde2d2";
+    "ChefController";
+    "RecipeController";
+    "RecipePagesController";
+  }
+  subgraph cluster_1 { label="Фасади"; style=filled; color="#fff1c1";
+    "ChefQueryFacade";
+    "RecipeQueryFacade";
+  }
+  subgraph cluster_2 { label="Сервіси (логіка)"; style=filled; color="#dff3e3";
+    "ChefService";
+    "RecipeInformationService";
+    "RecipeRelationService";
+  }
+  subgraph cluster_3 { label="Вхідні порти (інтерфейси)"; style=filled; color="#e6e6fa";
+    "ChefQueryUseCase";
+    "RecipeQueryUseCase";
+  }
+  subgraph cluster_4 { label="Вихідні порти (інтерфейси)"; style=filled; color="#e6e6fa";
+    "ChefReadRepository";
+    "RecipeGraphReadRepository";
+    "RecipeReadRepository";
+  }
+  subgraph cluster_5 { label="Вихідні адаптери (Mongo, ES, Neo4j, Redis, RabbitMQ)"; style=filled; color="#dbe9fb";
+    "MongoChefReadRepository";
+    "MongoRecipeReadRepository";
+    "Neo4jRecipeGraphReadRepository";
+    "OrmChefReadRepository";
+    "OrmRecipeReadRepository";
+  }
+  "ChefController" -> "ChefQueryUseCase" [style=dashed, color="#777777"];
+  "ChefQueryFacade" -> "ChefQueryUseCase" [arrowhead=empty];
+  "ChefQueryFacade" -> "ChefService" [style=dashed, color="#777777"];
+  "ChefQueryFacade" -> "RecipeInformationService" [style=dashed, color="#777777"];
+  "ChefQueryFacade" -> "RecipeRelationService" [style=dashed, color="#777777"];
+  "RecipeInformationService" -> "RecipeReadRepository" [style=dashed, color="#777777"];
+  "OrmRecipeReadRepository" -> "RecipeReadRepository" [arrowhead=empty];
+  "MongoRecipeReadRepository" -> "RecipeReadRepository" [arrowhead=empty];
+  "ChefService" -> "ChefReadRepository" [style=dashed, color="#777777"];
+  "OrmChefReadRepository" -> "ChefReadRepository" [arrowhead=empty];
+  "MongoChefReadRepository" -> "ChefReadRepository" [arrowhead=empty];
+  "RecipeRelationService" -> "RecipeGraphReadRepository" [style=dashed, color="#777777"];
+  "Neo4jRecipeGraphReadRepository" -> "RecipeGraphReadRepository" [arrowhead=empty];
+  "RecipeController" -> "RecipeQueryUseCase" [style=dashed, color="#777777"];
+  "RecipeQueryFacade" -> "RecipeQueryUseCase" [arrowhead=empty];
+  "RecipeQueryFacade" -> "ChefService" [style=dashed, color="#777777"];
+  "RecipeQueryFacade" -> "RecipeInformationService" [style=dashed, color="#777777"];
+  "RecipeQueryFacade" -> "RecipeRelationService" [style=dashed, color="#777777"];
+  "RecipePagesController" -> "ChefQueryUseCase" [style=dashed, color="#777777"];
+  "RecipePagesController" -> "RecipeQueryUseCase" [style=dashed, color="#777777"];
+}

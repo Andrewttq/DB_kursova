@@ -1,6 +1,7 @@
 """Налаштування query-service (читаються з .env, див. .env.example)."""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -14,6 +15,9 @@ class Settings(BaseSettings):
 
     mongo_url: str = "mongodb://localhost:27017"
     mongo_db: str = "recipes"
+    # Як читати картки рецептів і шефів: orm — через ORM Beanie (завдання 17),
+    # driver — напряму драйвером PyMongo (як було до завдання 17).
+    mongo_read_mode: Literal["orm", "driver"] = "orm"
 
     es_url: str = "http://localhost:9200"
     es_index: str = "recipes"

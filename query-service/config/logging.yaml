@@ -28,6 +28,9 @@ loggers:
     level: INFO
   uvicorn.access:
     level: WARNING
+  # бібліотека Elasticsearch пише WARNING на кожну невдалу спробу — показуємо лише помилки
+  elastic_transport:
+    level: ERROR
 
 root:
   level: WARNING

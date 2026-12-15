@@ -1,6 +1,6 @@
 # CI: запускається на кожен Pull Request і push у main.
 # Перевіряє стиль коду (ruff) і те, що всі модули імпортуються без помилок.
-# Коли з'являться тести, сюди додамо крок `uv run pytest`.
+# І запускає юніт-тести (uv run pytest).
 name: CI
 
 on:
@@ -30,3 +30,6 @@ jobs:
 
       - name: Імпорт усіх модулів
         run: uv run python scripts/check_imports.py
+
+      - name: Тести (без баз даних, на фейках)
+        run: uv run pytest -q

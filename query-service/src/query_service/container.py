@@ -25,6 +25,7 @@ from query_service.adapters.inbound.monitoring_controller import MonitoringContr
 from query_service.adapters.inbound.recipe_controller import RecipeController
 from query_service.adapters.inbound.recipe_pages_controller import RecipePagesController
 from query_service.adapters.inbound.search_controller import SearchController
+from query_service.adapters.inbound.system_controller import SystemController
 from query_service.adapters.inbound.ui_controller import UiController
 from query_service.adapters.outbound.elastic_repositories import ElasticRecipeSearchRepository
 from query_service.adapters.outbound.mongo_analytics_repository import (
@@ -36,6 +37,10 @@ from query_service.adapters.outbound.mongo_repositories import (
     MongoRecipeReadRepository,
 )
 from query_service.adapters.outbound.neo4j_repositories import Neo4jRecipeGraphReadRepository
+from query_service.adapters.outbound.orm.repositories import (
+    OrmChefReadRepository,
+    OrmRecipeReadRepository,
+)
 from query_service.adapters.outbound.rabbit_metrics import RabbitQueueMetricsAdapter
 from query_service.adapters.outbound.redis_log_repository import RedisLogRepository
 from query_service.adapters.outbound.redis_repositories import (
@@ -45,6 +50,10 @@ from query_service.adapters.outbound.redis_repositories import (
     RedisSearchCache,
     RedisSearchLogRepository,
     RedisStatsReadRepository,
+)
+from query_service.adapters.outbound.system_status import (
+    ComponentPingAdapter,
+    MongoClusterStatusAdapter,
 )
 from query_service.application.facades.analytics_facade import AnalyticsFacade
 from query_service.application.facades.chef_query_facade import ChefQueryFacade
@@ -70,6 +79,7 @@ from query_service.application.services.search_services import (
     SearchLogService,
 )
 from query_service.application.services.shadow_reader import ReaderControlService, ShadowReader
+from query_service.application.services.system_service import SystemStatusService
 from query_service.settings import Settings
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
@@ -84,6 +94,7 @@ class Container:
     http: httpx.AsyncClient
     routers: list[APIRouter]
     shadow_reader: ShadowReader
+    cluster: MongoClusterStatusAdapter
 
     async def close(self) -> None:
         await self.mongo.close()
@@ -91,22 +102,35 @@ class Container:
         await self.neo4j.close()
         await self.redis.aclose()
         await self.http.aclose()
+        await self.cluster.close()
 
 
 def build_container(settings: Settings) -> Container:
     # 1. Клієнти
-    mongo = AsyncMongoClient(settings.mongo_url)
+    # 5 с замість стандартних 30: якщо Mongo недоступна, сторінка швидко покаже помилку
+    mongo = AsyncMongoClient(settings.mongo_url, serverSelectionTimeoutMS=5000)
     es = AsyncElasticsearch(settings.es_url)
+    # liveness_check_timeout=0: перед кожним використанням з'єднання з пулу перевіряється.
+    # Без цього після перезапуску Neo4j драйвер брав «мертві» з'єднання й кожна пачка
+    # зависала на хвилини (перевірено: writer-neo4j стояв ~4 хв після перезапуску бази).
     neo4j = AsyncGraphDatabase.driver(
-        settings.neo4j_url, auth=(settings.neo4j_user, settings.neo4j_password)
+        settings.neo4j_url,
+        auth=(settings.neo4j_user, settings.neo4j_password),
+        liveness_check_timeout=0,
+        connection_timeout=5.0,
     )
     redis = Redis.from_url(settings.redis_url)
     http = httpx.AsyncClient(auth=("guest", "guest"), timeout=2.0)
     templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
     # 2. Сервіси з вихідними адаптерами
-    recipe_repo = MongoRecipeReadRepository(mongo, settings.mongo_db)
-    chef_repo = MongoChefReadRepository(mongo, settings.mongo_db)
+    # Завдання 17: картки читаємо через ORM (Beanie) або напряму драйвером — порт той самий.
+    if settings.mongo_read_mode == "orm":
+        recipe_repo = OrmRecipeReadRepository()
+        chef_repo = OrmChefReadRepository()
+    else:
+        recipe_repo = MongoRecipeReadRepository(mongo, settings.mongo_db)
+        chef_repo = MongoChefReadRepository(mongo, settings.mongo_db)
     recipes = RecipeInformationService(recipe_repo)
     relations = RecipeRelationService(Neo4jRecipeGraphReadRepository(neo4j))
     chefs = ChefService(chef_repo)
@@ -146,6 +170,11 @@ def build_container(settings: Settings) -> Container:
         reader=ReaderControlService(reader_config),
     )
     analytics_facade = AnalyticsFacade(analytics)
+    cluster = MongoClusterStatusAdapter(mongo, settings.mongo_db)
+    system = SystemStatusService(
+        cluster,
+        ComponentPingAdapter(mongo, redis, es, neo4j, http, settings.rabbit_management_url),
+    )
     logs_facade = LogsFacade(LogService(RedisLogRepository(redis)))
 
     # 4. Контролери (вхідні адаптери)
@@ -160,6 +189,7 @@ def build_container(settings: Settings) -> Container:
         RecipePagesController(recipe_facade, chef_facade, templates).router,
         AnalyticsController(analytics_facade, templates).router,
         LogsController(logs_facade, templates).router,
+        SystemController(system, templates).router,
         UiController(templates).router,
     ]
     return Container(
@@ -170,4 +200,5 @@ def build_container(settings: Settings) -> Container:
         http=http,
         routers=routers,
         shadow_reader=shadow_reader,
+        cluster=cluster,
     )
