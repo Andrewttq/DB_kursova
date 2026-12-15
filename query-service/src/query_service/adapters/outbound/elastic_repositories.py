@@ -22,6 +22,9 @@ class ElasticRecipeSearchRepository(RecipeSearchRepository):
     Посторінкове виведення: from = (page - 1) * size.
     highlight -> SearchHit.snippet з тегами <em>. encoder=html екранує HTML у тексті рецепта,
     тому на сторінці виконається лише наш <em>, а не чужий код.
+    Підсвічуємо окремим запитом БЕЗ fuzziness (highlight_query): fuzzy + highlight разом
+    займали ~150–250 мс (підсвічувач для кожного результату заново розгортав «схожі слова»),
+    а так ~15 мс. Знаходимо так само з помилками, просто «chiken» не підсвітиться.
     """
 
     def __init__(self, client: AsyncElasticsearch, index_name: str) -> None:
@@ -76,6 +79,9 @@ class ElasticRecipeSearchRepository(RecipeSearchRepository):
                 size=size,
                 source_includes=["title"],
                 highlight={
+                    "highlight_query": {
+                        "multi_match": {"query": text, "fields": list(_SNIPPET_FIELDS)}
+                    },
                     "encoder": "html",
                     "pre_tags": ["<em>"],
                     "post_tags": ["</em>"],

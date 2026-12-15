@@ -1,0 +1,29 @@
+digraph G {
+  rankdir=LR; newrank=true; fontname="Helvetica"; nodesep=0.15; ranksep=1.2;
+  node [shape=box, style="rounded,filled", fillcolor=white, fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9];
+  label="query_4_logs: діаграма класів (згенеровано з коду)\nсуцільна стрілка з трикутником — клас реалізує інтерфейс; пунктирна — отримує інший клас у конструкторі"; labelloc=t; fontsize=14;
+  subgraph cluster_0 { label="Вхідні адаптери (контролери, споживач черги)"; style=filled; color="#fde2d2";
+    "LogsController";
+  }
+  subgraph cluster_1 { label="Фасади"; style=filled; color="#fff1c1";
+    "LogsFacade";
+  }
+  subgraph cluster_2 { label="Сервіси (логіка)"; style=filled; color="#dff3e3";
+    "LogService";
+  }
+  subgraph cluster_3 { label="Вхідні порти (інтерфейси)"; style=filled; color="#e6e6fa";
+    "LogsUseCase";
+  }
+  subgraph cluster_4 { label="Вихідні порти (інтерфейси)"; style=filled; color="#e6e6fa";
+    "LogRepository";
+  }
+  subgraph cluster_5 { label="Вихідні адаптери (Mongo, ES, Neo4j, Redis, RabbitMQ)"; style=filled; color="#dbe9fb";
+    "RedisLogRepository";
+  }
+  "LogsController" -> "LogsUseCase" [style=dashed, color="#777777"];
+  "LogsFacade" -> "LogsUseCase" [arrowhead=empty];
+  "LogsFacade" -> "LogService" [style=dashed, color="#777777"];
+  "LogService" -> "LogRepository" [style=dashed, color="#777777"];
+  "RedisLogRepository" -> "LogRepository" [arrowhead=empty];
+}

@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Recipes Hub: пошук і моніторинг{% endblock %}
 {% block content %}
+  <!-- 0. Стан системи (завдання 13, 15', 21): що працює, шарди і їх вузли. Оновлення кожні 2 с -->
+  <section>
+    <h2>Стан системи</h2>
+    <div hx-get="/ui/system" hx-trigger="load, every 2s" hx-swap="innerHTML">Завантаження…</div>
+  </section>
+
   <!-- 1. Пошук (зона C): результати підставляються в #results без перезавантаження сторінки -->
   <section>
     <h2>Пошук рецептів</h2>

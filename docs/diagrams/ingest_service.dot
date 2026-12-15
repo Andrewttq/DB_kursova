@@ -1,0 +1,39 @@
+digraph G {
+  rankdir=LR; newrank=true; fontname="Helvetica"; nodesep=0.15; ranksep=1.2;
+  node [shape=box, style="rounded,filled", fillcolor=white, fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9];
+  label="ingest_service: діаграма класів (згенеровано з коду)\nсуцільна стрілка з трикутником — клас реалізує інтерфейс; пунктирна — отримує інший клас у конструкторі"; labelloc=t; fontsize=14;
+  subgraph cluster_0 { label="Вхідні адаптери (контролери, споживач черги)"; style=filled; color="#fde2d2";
+    "IngestScheduler";
+  }
+  subgraph cluster_2 { label="Сервіси (логіка)"; style=filled; color="#dff3e3";
+    "IngestService";
+    "RateLimiter";
+  }
+  subgraph cluster_3 { label="Вхідні порти (інтерфейси)"; style=filled; color="#e6e6fa";
+    "IngestUseCase";
+  }
+  subgraph cluster_4 { label="Вихідні порти (інтерфейси)"; style=filled; color="#e6e6fa";
+    "IngestConfigPort";
+    "IngestStatsPort";
+    "RecipePublisherPort";
+    "RecipeSourcePort";
+  }
+  subgraph cluster_5 { label="Вихідні адаптери (Mongo, ES, Neo4j, Redis, RabbitMQ)"; style=filled; color="#dbe9fb";
+    "CsvRecipeSource";
+    "RabbitRecipePublisher";
+    "RedisIngestConfigRepository";
+    "RedisIngestStatsRepository";
+  }
+  "IngestScheduler" -> "IngestUseCase" [style=dashed, color="#777777"];
+  "IngestService" -> "IngestUseCase" [arrowhead=empty];
+  "IngestService" -> "IngestConfigPort" [style=dashed, color="#777777"];
+  "IngestService" -> "IngestStatsPort" [style=dashed, color="#777777"];
+  "IngestService" -> "RateLimiter" [style=dashed, color="#777777"];
+  "IngestService" -> "RecipePublisherPort" [style=dashed, color="#777777"];
+  "IngestService" -> "RecipeSourcePort" [style=dashed, color="#777777"];
+  "RedisIngestStatsRepository" -> "IngestStatsPort" [arrowhead=empty];
+  "RedisIngestConfigRepository" -> "IngestConfigPort" [arrowhead=empty];
+  "RabbitRecipePublisher" -> "RecipePublisherPort" [arrowhead=empty];
+  "CsvRecipeSource" -> "RecipeSourcePort" [arrowhead=empty];
+}

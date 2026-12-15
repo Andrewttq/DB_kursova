@@ -1,0 +1,53 @@
+digraph G {
+  rankdir=LR; newrank=true; fontname="Helvetica"; nodesep=0.15; ranksep=1.2;
+  node [shape=box, style="rounded,filled", fillcolor=white, fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9];
+  label="writer_service: діаграма класів (згенеровано з коду)\nсуцільна стрілка з трикутником — клас реалізує інтерфейс; пунктирна — отримує інший клас у конструкторі"; labelloc=t; fontsize=14;
+  subgraph cluster_0 { label="Вхідні адаптери (контролери, споживач черги)"; style=filled; color="#fde2d2";
+    "RabbitRecipeConsumer";
+  }
+  subgraph cluster_1 { label="Фасади"; style=filled; color="#fff1c1";
+    "RecipeCommandFacade";
+  }
+  subgraph cluster_2 { label="Сервіси (логіка)"; style=filled; color="#dff3e3";
+    "ChefService";
+    "RecipeIndexService";
+    "RecipeInformationService";
+    "RecipeRelationService";
+    "WriteStatsService";
+  }
+  subgraph cluster_3 { label="Вхідні порти (інтерфейси)"; style=filled; color="#e6e6fa";
+    "SaveRecipesUseCase";
+  }
+  subgraph cluster_4 { label="Вихідні порти (інтерфейси)"; style=filled; color="#e6e6fa";
+    "ChefRepository";
+    "RecipeDocumentRepository";
+    "RecipeGraphRepository";
+    "RecipeSearchIndexRepository";
+    "WriteStatsRepository";
+  }
+  subgraph cluster_5 { label="Вихідні адаптери (Mongo, ES, Neo4j, Redis, RabbitMQ)"; style=filled; color="#dbe9fb";
+    "ElasticRecipeIndexRepository";
+    "MongoChefRepository";
+    "MongoRecipeRepository";
+    "Neo4jRecipeGraphRepository";
+    "RedisWriteStatsRepository";
+  }
+  "RabbitRecipeConsumer" -> "SaveRecipesUseCase" [style=dashed, color="#777777"];
+  "RecipeCommandFacade" -> "SaveRecipesUseCase" [arrowhead=empty];
+  "RecipeCommandFacade" -> "ChefService" [style=dashed, color="#777777"];
+  "RecipeCommandFacade" -> "RecipeIndexService" [style=dashed, color="#777777"];
+  "RecipeCommandFacade" -> "RecipeInformationService" [style=dashed, color="#777777"];
+  "RecipeCommandFacade" -> "RecipeRelationService" [style=dashed, color="#777777"];
+  "RecipeCommandFacade" -> "WriteStatsService" [style=dashed, color="#777777"];
+  "RecipeIndexService" -> "RecipeSearchIndexRepository" [style=dashed, color="#777777"];
+  "ElasticRecipeIndexRepository" -> "RecipeSearchIndexRepository" [arrowhead=empty];
+  "ChefService" -> "ChefRepository" [style=dashed, color="#777777"];
+  "MongoChefRepository" -> "ChefRepository" [arrowhead=empty];
+  "RecipeRelationService" -> "RecipeGraphRepository" [style=dashed, color="#777777"];
+  "Neo4jRecipeGraphRepository" -> "RecipeGraphRepository" [arrowhead=empty];
+  "WriteStatsService" -> "WriteStatsRepository" [style=dashed, color="#777777"];
+  "RedisWriteStatsRepository" -> "WriteStatsRepository" [arrowhead=empty];
+  "RecipeInformationService" -> "RecipeDocumentRepository" [style=dashed, color="#777777"];
+  "MongoRecipeRepository" -> "RecipeDocumentRepository" [arrowhead=empty];
+}

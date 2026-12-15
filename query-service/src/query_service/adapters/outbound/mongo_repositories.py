@@ -72,11 +72,12 @@ class MongoRecipeReadRepository(RecipeReadRepository):
             query["calories"] = {"$lte": max_calories}
 
         # З фільтром за часом сортуємо за часом (індекс cuisine/cook_time_min/calories);
-        # без нього — за _id: інакше першими йшли б рецепти без часу (null < будь-яке число).
+        # без нього — за назвою (індекс name): інакше першими йшли б рецепти без часу
+        # (null < будь-яке число). _id у кінці — щоб порядок був стабільним між сторінками.
         if max_cook_time_min is not None:
             order = [("cook_time_min", 1), ("_id", 1)]
         else:
-            order = [("_id", 1)]
+            order = [("name", 1), ("_id", 1)]
         cursor = self._collection.find(query).sort(order).skip(skip).limit(limit)
         return [_to_recipe(doc) for doc in await cursor.to_list()]
 

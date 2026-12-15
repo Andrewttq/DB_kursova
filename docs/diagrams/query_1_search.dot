@@ -1,0 +1,43 @@
+digraph G {
+  rankdir=LR; newrank=true; fontname="Helvetica"; nodesep=0.15; ranksep=1.2;
+  node [shape=box, style="rounded,filled", fillcolor=white, fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9];
+  label="query_1_search: діаграма класів (згенеровано з коду)\nсуцільна стрілка з трикутником — клас реалізує інтерфейс; пунктирна — отримує інший клас у конструкторі"; labelloc=t; fontsize=14;
+  subgraph cluster_0 { label="Вхідні адаптери (контролери, споживач черги)"; style=filled; color="#fde2d2";
+    "SearchController";
+  }
+  subgraph cluster_1 { label="Фасади"; style=filled; color="#fff1c1";
+    "SearchFacade";
+  }
+  subgraph cluster_2 { label="Сервіси (логіка)"; style=filled; color="#dff3e3";
+    "QueryNormalizer";
+    "RecipeSearchService";
+    "SearchCacheService";
+    "SearchLogService";
+  }
+  subgraph cluster_3 { label="Вхідні порти (інтерфейси)"; style=filled; color="#e6e6fa";
+    "SearchRecipesUseCase";
+  }
+  subgraph cluster_4 { label="Вихідні порти (інтерфейси)"; style=filled; color="#e6e6fa";
+    "RecipeSearchRepository";
+    "SearchCachePort";
+    "SearchLogRepository";
+  }
+  subgraph cluster_5 { label="Вихідні адаптери (Mongo, ES, Neo4j, Redis, RabbitMQ)"; style=filled; color="#dbe9fb";
+    "ElasticRecipeSearchRepository";
+    "RedisSearchCache";
+    "RedisSearchLogRepository";
+  }
+  "SearchController" -> "SearchRecipesUseCase" [style=dashed, color="#777777"];
+  "SearchFacade" -> "SearchRecipesUseCase" [arrowhead=empty];
+  "SearchFacade" -> "QueryNormalizer" [style=dashed, color="#777777"];
+  "SearchFacade" -> "RecipeSearchService" [style=dashed, color="#777777"];
+  "SearchFacade" -> "SearchCacheService" [style=dashed, color="#777777"];
+  "SearchFacade" -> "SearchLogService" [style=dashed, color="#777777"];
+  "SearchCacheService" -> "SearchCachePort" [style=dashed, color="#777777"];
+  "RedisSearchCache" -> "SearchCachePort" [arrowhead=empty];
+  "SearchLogService" -> "SearchLogRepository" [style=dashed, color="#777777"];
+  "RedisSearchLogRepository" -> "SearchLogRepository" [arrowhead=empty];
+  "RecipeSearchService" -> "RecipeSearchRepository" [style=dashed, color="#777777"];
+  "ElasticRecipeSearchRepository" -> "RecipeSearchRepository" [arrowhead=empty];
+}
