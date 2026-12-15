@@ -18,7 +18,7 @@ class FakeConfig(IngestConfigPort):
 
 
 async def test_old_rate_above_limit_is_shown_clamped():
-    service = GeneratorControlService(FakeConfig(1000), default_rate=10)
+    service = GeneratorControlService(FakeConfig(5000), default_rate=10)
     assert (await service.get()).rate_per_sec == MAX_RATE
 
 

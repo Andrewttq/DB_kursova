@@ -21,7 +21,7 @@ CSV (Food.com) → ingest-service → RabbitMQ → writer-service → MongoDB (3
 
 | Сервіс | Роль |
 |---|---|
-| `ingest-service` | Читає рецепти з CSV із заданою швидкістю (10–500/с) і публікує в RabbitMQ; якщо бази не встигають і черга доходить до 30 000, сам чекає |
+| `ingest-service` | Читає рецепти з CSV із заданою швидкістю (10–1 500/с; стабільний режим перевірено до 500/с) і публікує в RabbitMQ; якщо бази не встигають і черга доходить до 30 000, сам чекає |
 | `writer-service` | Command: забирає повідомлення пачками і записує в MongoDB, Neo4j, Elasticsearch |
 | `query-service` | Query: пошук, картки рецептів, рекомендації, статистика, веб-інтерфейс |
 | `contracts` | Спільний формат повідомлень між сервісами |
@@ -108,7 +108,7 @@ Three microservices (Python 3.12, FastAPI, asyncio), each built internally with 
 
 | Service | Role |
 |---|---|
-| `ingest-service` | Reads recipes from CSV at a configurable rate (10–500/s) and publishes them to RabbitMQ; pauses when a queue reaches 30,000 (backpressure) |
+| `ingest-service` | Reads recipes from CSV at a configurable rate (10–1,500/s; stable mode verified up to 500/s) and publishes them to RabbitMQ; pauses when a queue reaches 30,000 (backpressure) |
 | `writer-service` | Command side: consumes messages in batches and writes to MongoDB, Neo4j, Elasticsearch |
 | `query-service` | Query side: search, recipe cards, recommendations, statistics, web UI |
 | `contracts` | Shared message format between services |

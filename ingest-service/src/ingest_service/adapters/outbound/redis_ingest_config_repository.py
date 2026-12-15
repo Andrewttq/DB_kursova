@@ -7,7 +7,7 @@ from ingest_service.application.ports.outbound.ingest_config_port import IngestC
 KEY = "ingest:config"
 # Ті самі межі, що й у слайдера (query-service/.../application/limits.py): навіть якщо
 # в Redis записали більше, генератор не перевищить перевірену межу.
-MIN_RATE, MAX_RATE = 10, 500
+MIN_RATE, MAX_RATE = 10, 1500
 
 
 class RedisIngestConfigRepository(IngestConfigPort):

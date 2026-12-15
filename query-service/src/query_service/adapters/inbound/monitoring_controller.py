@@ -15,7 +15,13 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from query_service.application.dto import IngestConfigDTO, ReaderConfigDTO, StatsDTO
-from query_service.application.limits import MAX_RATE, MAX_READ_RATE, MIN_RATE, MIN_READ_RATE
+from query_service.application.limits import (
+    MAX_RATE,
+    MAX_READ_RATE,
+    MIN_RATE,
+    MIN_READ_RATE,
+    STABLE_RATE,
+)
 from query_service.application.ports.inbound.monitoring_use_cases import (
     GeneratorControlUseCase,
     ReaderControlUseCase,
@@ -78,7 +84,9 @@ class MonitoringController:
     async def generator_html(self, request: Request) -> HTMLResponse:
         config = await self._generator.get_config()
         return self._templates.TemplateResponse(
-            request, "partials/generator.html", {"config": config, "max_rate": MAX_RATE}
+            request,
+            "partials/generator.html",
+            {"config": config, "max_rate": MAX_RATE, "stable_rate": STABLE_RATE},
         )
 
     async def generator_update_html(
@@ -92,7 +100,9 @@ class MonitoringController:
             IngestConfigDTO(rate_per_sec=max(MIN_RATE, min(MAX_RATE, rate)), running=running != "0")
         )
         return self._templates.TemplateResponse(
-            request, "partials/generator.html", {"config": config, "max_rate": MAX_RATE}
+            request,
+            "partials/generator.html",
+            {"config": config, "max_rate": MAX_RATE, "stable_rate": STABLE_RATE},
         )
 
     async def reader_html(self, request: Request) -> HTMLResponse:
